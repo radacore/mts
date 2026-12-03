@@ -8,6 +8,13 @@ module.exports = defineConfig({
             return args;
         })
 },
+pwa: {
+  workboxOptions: {
+    skipWaiting: true,
+    clientsClaim: true,
+    cleanupOutdatedCaches: true
+  }
+},
   transpileDependencies: [
     'quasar'
   ],

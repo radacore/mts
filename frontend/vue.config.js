@@ -10,7 +10,12 @@ module.exports = defineConfig({
 },
 pwa: {
   name: "e-ipa",
-  themeColor: "#FFFFFF"
+  themeColor: "#FFFFFF",
+  workboxOptions: {
+    skipWaiting: true,
+    clientsClaim: true,
+    cleanupOutdatedCaches: true
+  }
 },
   transpileDependencies: [
     'quasar'

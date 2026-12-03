@@ -404,4 +404,13 @@ const router = createRouter({
   routes
 })
 
+// Versi baru sudah aktif (lihat registerServiceWorker.js): muat ulang penuh saat
+// pindah halaman supaya aset baru dipakai.
+router.beforeEach((to) => {
+  if (window.__versiBaruSiap) {
+    window.location.assign(to.fullPath)
+    return false
+  }
+})
+
 export default router

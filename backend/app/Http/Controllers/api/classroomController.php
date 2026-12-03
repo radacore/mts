@@ -16,6 +16,25 @@ use Illuminate\Support\Carbon;
 
 class classroomController extends Controller
 {
+    /**
+     * Guru pemilik classroom, atau super admin/laboran, boleh mengelola.
+     */
+    private function bolehKelola($classroomId): bool
+    {
+        $user = Auth()->User();
+        if (in_array((int) $user->role_id, [1, 2], true)) {
+            return true;
+        }
+        return classroom::where('id', $classroomId)
+            ->where('user_id', $user->id)
+            ->exists();
+    }
+
+    private function pastikanBolehKelola($classroomId): void
+    {
+        abort_unless($classroomId && $this->bolehKelola($classroomId), 403, 'Anda tidak memiliki akses ke kelas ini');
+    }
+
     public function index()
     {
         $data = classroom::with(['katalog', 'kelas'])
@@ -38,6 +57,9 @@ class classroomController extends Controller
             'katalog_id' => 'required',
             'kelas_id' => 'required',
         ]);
+        if ($request->id) {
+            $this->pastikanBolehKelola($request->id);
+        }
         $data = classroom::updateOrCreate(['id' => $request->id], [
             'katalog_id' => $request->katalog_id,
             'kelas_id' => $request->kelas_id,
@@ -48,12 +70,14 @@ class classroomController extends Controller
 
     public function classroomEdit($id)
     {
+        $this->pastikanBolehKelola($id);
         $data = classroom::where('id', $id)->first();
         return response()->json($data);
     }
 
     public function classroomHapus($id)
     {
+        $this->pastikanBolehKelola($id);
         if ($id) {
             $hapus = classroom::find($id);
             $hapus->delete();
@@ -64,6 +88,7 @@ class classroomController extends Controller
     // ✅ DIPERBARUI: Ambil materi + modul + link_tambahan
     public function materi($id)
     {
+        $this->pastikanBolehKelola($id);
         $data = materi_ajar::where('classroom_id', $id)
             ->with(['modul:id,judul,file_path,file_name'])
             ->orderBy('created_at', 'desc')
@@ -112,6 +137,11 @@ public function materiPost(Request $request)
         'link_tambahan' => 'nullable|url',
     ]);
 
+    $this->pastikanBolehKelola($request->class_id);
+    if ($request->id) {
+        $this->pastikanBolehKelola(optional(materi_ajar::find($request->id))->classroom_id);
+    }
+
     // Normalisasi modul_id → null jika kosong
     $modulId = $request->modul_id ? (int) $request->modul_id : null;
 
@@ -151,6 +181,7 @@ public function materiPost(Request $request)
     public function materiEdit($id)
     {
         $m = materi_ajar::with('modul')->findOrFail($id);
+        $this->pastikanBolehKelola($m->classroom_id);
 
         $file_name = null;
         $file_path = null;
@@ -181,7 +212,8 @@ public function materiPost(Request $request)
 
     public function materiHapus($id)
     {
-        $cek = materi_ajar::where('id', $id)->first();
+        $cek = materi_ajar::where('id', $id)->firstOrFail();
+        $this->pastikanBolehKelola($cek->classroom_id);
         if ($id) {
             if (!empty($cek->file)) {
                 File::delete('storage/' . $cek->file);
@@ -202,6 +234,7 @@ public function materiPost(Request $request)
     // PENUGASAN (CRUD)
     public function penugasan($id)
     {
+        $this->pastikanBolehKelola($id);
         $data = penugasan::where('classroom_id', $id)
             ->orderBy('created_at', 'desc')
             ->get();
@@ -218,6 +251,11 @@ public function materiPost(Request $request)
             'tipe_upload' => 'boolean',
             'tipe_link' => 'boolean',
         ]);
+
+        $this->pastikanBolehKelola($request->class_id);
+        if ($request->tugas_id) {
+            $this->pastikanBolehKelola(optional(penugasan::find($request->tugas_id))->classroom_id);
+        }
 
         $data = penugasan::updateOrCreate(
             ['id' => $request->tugas_id],
@@ -237,12 +275,14 @@ public function materiPost(Request $request)
     public function penugasanEdit($id)
     {
         $data = penugasan::findOrFail($id);
+        $this->pastikanBolehKelola($data->classroom_id);
         return response()->json($data);
     }
 
     public function penugasanHapus($id)
     {
-        $cek = penugasan::where('id', $id)->first();
+        $cek = penugasan::where('id', $id)->firstOrFail();
+        $this->pastikanBolehKelola($cek->classroom_id);
         if ($id && $cek) {
             $hapus = penugasan::find($id);
             $hapus->delete();
@@ -253,6 +293,7 @@ public function materiPost(Request $request)
     // ABSENSI (CRUD)
     public function absensi($id)
     {
+        $this->pastikanBolehKelola($id);
         $data = absensi::where('classroom_id', $id)
             ->orderBy('created_at', 'desc')
             ->get();
@@ -267,6 +308,11 @@ public function materiPost(Request $request)
             'jam_buka' => 'nullable',
             'jam_tutup' => 'nullable',
         ]);
+
+        $this->pastikanBolehKelola($request->class_id);
+        if ($request->absen_id) {
+            $this->pastikanBolehKelola(optional(absensi::find($request->absen_id))->classroom_id);
+        }
 
         $data = absensi::updateOrCreate(
             ['id' => $request->absen_id],
@@ -285,7 +331,8 @@ public function materiPost(Request $request)
 
     public function absensiHapus($id)
     {
-        $cek = absensi::where('id', $id)->first();
+        $cek = absensi::where('id', $id)->firstOrFail();
+        $this->pastikanBolehKelola($cek->classroom_id);
         if ($id && $cek) {
             $hapus = absensi::find($id);
             $hapus->delete();
@@ -296,6 +343,7 @@ public function materiPost(Request $request)
     public function absensiStatus($id)
     {
         $a = absensi::findOrFail($id);
+        $this->pastikanBolehKelola($a->classroom_id);
         $a->status = $a->status ? 0 : 1;
         $a->save();
         return response()->json($a);
@@ -304,6 +352,7 @@ public function materiPost(Request $request)
     // DATA ABSEN — list semua data_absen untuk absensi tertentu
     public function dataAbsen($id)
     {
+        $this->pastikanBolehKelola(optional(absensi::find($id))->classroom_id);
         $data = data_absen::where('absensi_id', $id)
             ->with(['user', 'user.foto_profile'])
             ->orderBy('created_at', 'desc')
@@ -314,6 +363,7 @@ public function materiPost(Request $request)
     // ✅ DATA TUGAS — Jawaban Essay (untuk guru lihat)
     public function dataTugasEsay($id)
     {
+        $this->pastikanBolehKelola(optional(penugasan::find($id))->classroom_id);
         $data = data_tugas::where('penugasan_id', $id)
             ->with(['user', 'user.foto_profile'])
             ->whereNotNull('esay')
@@ -325,6 +375,7 @@ public function materiPost(Request $request)
     // ✅ DATA TUGAS — File Upload (untuk guru lihat)
     public function dataTugasFile($id)
     {
+        $this->pastikanBolehKelola(optional(penugasan::find($id))->classroom_id);
         $data = data_tugas::where('penugasan_id', $id)
             ->with(['user', 'user.foto_profile'])
             ->whereNotNull('file')
@@ -347,6 +398,7 @@ public function materiPost(Request $request)
     // ✅ DATA TUGAS — Link/Tautan (untuk guru lihat)
     public function dataTugasTautan($id)
     {
+        $this->pastikanBolehKelola(optional(penugasan::find($id))->classroom_id);
         $data = data_tugas::where('penugasan_id', $id)
             ->with(['user', 'user.foto_profile'])
             ->whereNotNull('tautan')
@@ -358,7 +410,9 @@ public function materiPost(Request $request)
     // ✅ DATA TUGAS — Update nilai
     public function dataTugasNilai($id, $nilai)
     {
+        abort_unless(is_numeric($nilai) && $nilai >= 0 && $nilai <= 100, 422, 'Nilai harus angka 0 sampai 100');
         $data = data_tugas::findOrFail($id);
+        $this->pastikanBolehKelola(optional(penugasan::find($data->penugasan_id))->classroom_id);
         $data->nilai = $nilai;
         $data->save();
         return response()->json($data);

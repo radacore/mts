@@ -78,6 +78,27 @@ class peminjamanController extends Controller
         ], 422);
     }
 
+    /**
+     * Ambil peminjaman milik user yang login (super admin/laboran boleh semua).
+     * Jika $hanyaBelumDiproses, data yang sudah disetujui/dikembalikan dikunci
+     * agar tidak bisa diubah/dihapus lewat endpoint pengajuan.
+     */
+    private function ambilPeminjamanMilikUser(string $model, $id, bool $hanyaBelumDiproses = false)
+    {
+        $row = $model::find($id);
+        abort_unless($row, 404, 'Data peminjaman tidak ditemukan.');
+
+        $user = Auth()->User();
+        $isAdmin = in_array((int) $user->role_id, [1, 2], true);
+        abort_unless($isAdmin || (int) $row->user_id === (int) $user->id, 403, 'Anda tidak berhak mengakses peminjaman ini.');
+
+        if ($hanyaBelumDiproses && !in_array($row->status, ['diajukan', 'ditolak'], true)) {
+            abort(422, 'Peminjaman yang sudah diproses tidak bisa diubah atau dihapus.');
+        }
+
+        return $row;
+    }
+
     private function guruCanUseKelas($kelasId): bool
     {
         $user = Auth()->User();
@@ -502,15 +523,17 @@ class peminjamanController extends Controller
             return $error;
         }
 
+        $lama = $request->id ? $this->ambilPeminjamanMilikUser(pinjam_lab::class, $request->id, true) : null;
+
         $data=pinjam_lab::updateOrCreate(['id'=>$request->id],[
             'katalog_id'=>$request->topik_id,
             'kelas_id'=>$request->kelas_id,
-            'user_id'=>Auth()->User()->id,
+            'user_id'=>$lama ? $lama->user_id : Auth()->User()->id,
             'tgl'=>$request->tgl,
             'jam'=>$request->jam,
             'jam_selesai'=>$request->jam_selesai,
             'pekan'=>$request->pekan,
-            'peminjam'=>Auth()->User()->name,
+            'peminjam'=>$lama ? $lama->peminjam : Auth()->User()->name,
             'status'=>'diajukan',
             'alasan_penolakan' => null,
         ]);
@@ -519,15 +542,14 @@ class peminjamanController extends Controller
     }
     public function pinjamLabEdit($id)
     {
+        $this->ambilPeminjamanMilikUser(pinjam_lab::class, $id);
         $data=pinjam_lab::with('modulLkpd.uploader')->where('id', $id)->first();
         return response()->json($data);
     }
     public function pinjamLabHapus($id)
     {
-        if($id){
-            $hapus=pinjam_lab::find($id);
-            $hapus->delete();
-        }
+        $hapus=$this->ambilPeminjamanMilikUser(pinjam_lab::class, $id, true);
+        $hapus->delete();
         return response()->json($hapus);
     }
     public function peminjamanLab()
@@ -1090,11 +1112,13 @@ class peminjamanController extends Controller
             ], 422);
         }
 
+        $lama = $request->id ? $this->ambilPeminjamanMilikUser(pinjam_alat::class, $request->id, true) : null;
+
         $data=pinjam_alat::updateOrCreate(['id'=>$request->id],[
             'kelas_id'=>$request->kelas_id,
             'katalog_id'=>$request->katalog_id,
             'tgl_pakai'=>$request->tgl_pakai,
-            'user_id'=>Auth()->User()->id,
+            'user_id'=>$lama ? $lama->user_id : Auth()->User()->id,
             'jam_pakai'=>$request->jam_pakai,
             'jam_kembali'=>$request->jam_kembali,
             'tgl_kembali'=>$request->tgl_kembali,
@@ -1109,15 +1133,14 @@ class peminjamanController extends Controller
     }
     public function pinjamAlatEdit($id)
     {
+        $this->ambilPeminjamanMilikUser(pinjam_alat::class, $id);
         $data=pinjam_alat::with('modulLkpd.uploader')->where('id', $id)->first();
         return response()->json($data);
     }
     public function pinjamAlatHapus($id)
     {
-        if($id){
-            $hapus=pinjam_alat::find($id);
-            $hapus->delete();
-        }
+        $hapus=$this->ambilPeminjamanMilikUser(pinjam_alat::class, $id, true);
+        $hapus->delete();
         return response()->json($hapus);
     }
     public function pinjamLain()
@@ -1155,6 +1178,8 @@ class peminjamanController extends Controller
             return $error;
         }
 
+        $lama = $request->id ? $this->ambilPeminjamanMilikUser(pinjam_lain::class, $request->id, true) : null;
+
         $data=pinjam_lain::updateOrCreate(['id'=>$request->id],[
             'tgl'=>$request->tgl,
             'mulai'=>$request->mulai,
@@ -1162,21 +1187,19 @@ class peminjamanController extends Controller
             'kegiatan'=>$request->kegiatan,
             'status'=>'diajukan',
             'alasan_penolakan' => null,
-            'user_id'=>Auth()->User()->id
+            'user_id'=>$lama ? $lama->user_id : Auth()->User()->id
         ]);
         return response()->json($data);
     }
     public function pinjamLainEdit($id)
     {
-        $data=pinjam_lain::where('id', $id)->first();
+        $data=$this->ambilPeminjamanMilikUser(pinjam_lain::class, $id);
         return response()->json($data);
     }
     public function pinjamLainHapus($id)
     {
-        if($id){
-            $hapus=pinjam_lain::find($id);
-            $hapus->delete();
-        }
+        $hapus=$this->ambilPeminjamanMilikUser(pinjam_lain::class, $id, true);
+        $hapus->delete();
         return response()->json($hapus);
     }
     public function peminjamanLain()
@@ -1251,7 +1274,7 @@ class peminjamanController extends Controller
     }
     public function pinjamLabCopy($id)
     {
-        $cek=pinjam_lab::where('id', $id)->first();
+        $cek=$this->ambilPeminjamanMilikUser(pinjam_lab::class, $id);
         $jml=jumlah_pinjam::where('pinjam_lab_id',$id)->get();
         $datas=[];
         $data=pinjam_lab::create([
@@ -1281,11 +1304,7 @@ class peminjamanController extends Controller
     }
     public function pinjamLainCopy($id)
     {
-        $cek = pinjam_lain::where('id', $id)->first();
-
-        if (!$cek) {
-            return response()->json(['message' => 'Data tidak ditemukan'], 404);
-        }
+        $cek = $this->ambilPeminjamanMilikUser(pinjam_lain::class, $id);
 
         $data = pinjam_lain::create([
             'user_id' => Auth()->User()->id,
@@ -1301,7 +1320,7 @@ class peminjamanController extends Controller
     }
     public function pinjamAlatCopy($id)
     {
-        $cek=pinjam_alat::where('id', $id)->first();
+        $cek=$this->ambilPeminjamanMilikUser(pinjam_alat::class, $id);
         $jml=jumlah_pinjam_alat::where('pinjam_alat_id', $id)->get();
         $datas=[];
         $data=pinjam_alat::create([

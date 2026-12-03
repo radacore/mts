@@ -24,10 +24,12 @@ class bioguruController extends Controller
                 'hp'=>$request->hp
             ]);
         }else{
-            $data=bioguru::updateOrCreate(['id'=>$request->id],[
+            // Update biodata milik user yang login, bukan berdasarkan id dari request.
+            $cek->update([
                 'nip'=>$request->nip,
                 'hp'=>$request->hp,
             ]);
+            $data=$cek;
         }
         return response()->json($data);
         

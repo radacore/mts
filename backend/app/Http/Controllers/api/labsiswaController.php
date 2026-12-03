@@ -131,7 +131,7 @@ class labsiswaController extends Controller
         return response()->json($data);
     }
     public function tugasEsayEdit($id){
-        $data=data_tugas::where('id', $id)->first();
+        $data=data_tugas::where('id', $id)->where('user_id', Auth()->User()->id)->first();
         return response()->json($data);
     }
     public function tugasEsayHapus($id)

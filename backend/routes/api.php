@@ -50,18 +50,31 @@ Route::middleware('auth:api')->group(function () {
 //DASHBOARD
 Route::middleware('auth:api')->group(function () {
     Route::get('dataSlide', [dashboardController::class, 'dataSlide']);
+});
+Route::middleware(['auth:api', 'role:1'])->group(function () {
     Route::post('dataSlide', [dashboardController::class, 'dataSlidePost']);
     Route::get('dataSlide/{id}', [dashboardController::class, 'dataSlideEdit']);
     Route::put('dataSlide/{id}/{stat}', [dashboardController::class, 'dataSlideStatus']);
     Route::delete('dataSlide/{id}', [dashboardController::class, 'dataSlideHapus']);
 });
 
-// USER
-Route::middleware('auth:api')->group(function () {
+// USER — khusus super admin (role 1)
+Route::middleware(['auth:api', 'role:1'])->group(function () {
     Route::get('user/super', [userController::class, 'super']);
     Route::post('user/super', [userController::class, 'superPost']);
     Route::get('user/super/{id}', [userController::class, 'superEdit']);
     Route::delete('user/super/{id}', [userController::class, 'superHapus']);
+    Route::get('user/superole', [userController::class, 'superole']);
+    Route::post('resetPasswordLaboran', [userController::class, 'resetPasswordLaboran']);
+    Route::post('role', [userController::class, 'rolePost']);
+    Route::get('role/{id}', [userController::class, 'roleEdit']);
+    Route::post('role/update', [userController::class, 'roleUpdate']);
+    Route::delete('role/{id}', [userController::class, 'roleHapus']);
+    Route::post('site-settings', [landingController::class, 'updateSiteSettings']);
+});
+
+// USER — super admin & laboran (role 1, 2)
+Route::middleware(['auth:api', 'role:1,2'])->group(function () {
     Route::get('user/guru', [userController::class, 'guru']);
     Route::post('user/guru', [userController::class, 'guruPost']);
     Route::get('user/guru/{id}', [userController::class, 'guruEdit']);
@@ -70,11 +83,6 @@ Route::middleware('auth:api')->group(function () {
     Route::post('user/siswa', [userController::class, 'siswaPost']);
     Route::get('user/siswa/{id}', [userController::class, 'siswaEdit']);
     Route::delete('user/siswa/{id}', [userController::class, 'siswaHapus']);
-    Route::get('role', [userController::class, 'role']);
-    Route::post('role', [userController::class, 'rolePost']);
-    Route::get('role/{id}', [userController::class, 'roleEdit']);
-    Route::post('role/update', [userController::class, 'roleUpdate']);
-    Route::delete('role/{id}', [userController::class, 'roleHapus']);
     Route::post('importSiswa', [userController::class, 'importSiswa']);
     Route::get('importSiswa', [userController::class, 'importSiswaGet']);
     Route::put('importSiswa/bulk/kelas', [userController::class, 'importSiswaUpdateKelasBulk']);
@@ -86,19 +94,6 @@ Route::middleware('auth:api')->group(function () {
     Route::delete('userSiswa/{id}', [userController::class, 'userSiswaHapus']);
     Route::post('resetPasswordSiswa', [userController::class, 'resetPasswordSiswa']);
     Route::post('resetPasswordGuru', [userController::class, 'resetPasswordGuru']);
-    Route::post('resetPasswordLaboran', [userController::class, 'resetPasswordLaboran']);
-
-
-    Route::get('user/superole', [userController::class, 'superole']);
-    //PROFILE
-    Route::get('profiles', [userController::class, 'profiles']);
-    Route::post('profiles', [userController::class, 'upload']);
-    Route::post('profiles/update', [userController::class, 'updateProfile']);
-    Route::get('biodata', [bioguruController::class, 'guruBio']);
-    Route::put('biodata', [bioguruController::class, 'guruBioUpdate']);
-    
-    // Site Settings (Super Admin)
-    Route::post('site-settings', [landingController::class, 'updateSiteSettings']);
 
     // INFORMASI TERKINI (Admin & Laboran)
     Route::get('informasi-terkini', [informasiController::class, 'index']);
@@ -107,42 +102,49 @@ Route::middleware('auth:api')->group(function () {
     Route::delete('informasi-terkini/{id}', [informasiController::class, 'delete']);
 });
 
-// INVENTARIS
+// USER — semua user login
+Route::middleware('auth:api')->group(function () {
+    Route::get('role', [userController::class, 'role']);
+    //PROFILE
+    Route::get('profiles', [userController::class, 'profiles']);
+    Route::post('profiles', [userController::class, 'upload']);
+    Route::post('profiles/update', [userController::class, 'updateProfile']);
+    Route::get('biodata', [bioguruController::class, 'guruBio']);
+    Route::put('biodata', [bioguruController::class, 'guruBioUpdate']);
+});
+
+// INVENTARIS, KELAS, KATALOG — baca: semua user login
 Route::middleware('auth:api')->group(function () {
     Route::get('inventaris', [invController::class, 'index']);
-    Route::post('inventaris', [invController::class, 'inventarisPost']);
     Route::get('inventaris/{id}', [invController::class, 'inventarisEdit']);
+    Route::get('inventaris/{id}/riwayat', [invController::class, 'riwayat']);
+    Route::get('rombel', [rombelController::class, 'index']);
+    Route::get('rombel/{id}', [rombelController::class, 'rombelEdit']);
+    Route::get('katalog', [katalogController::class, 'index']);
+    Route::get('katalog/{id}', [katalogController::class, 'katalogEdit']);
+    Route::get('katalog/data/{id}', [katalogController::class, 'katalogData']);
+});
+
+// INVENTARIS, KELAS, KATALOG — tulis: super admin & laboran
+Route::middleware(['auth:api', 'role:1,2'])->group(function () {
+    Route::post('inventaris', [invController::class, 'inventarisPost']);
     Route::delete('inventaris/{id}', [invController::class, 'inventarisHapus']);
     Route::post('inventaris/foto', [invController::class, 'inventarisFoto']);
-    Route::get('inventaris/{id}/riwayat', [invController::class, 'riwayat']);
     Route::post('inventaris/{id}/tambah-stok', [invController::class, 'tambahStok']);
     Route::put('inventaris/{id}/riwayat/{riwayatId}', [invController::class, 'updateRiwayat']);
     Route::delete('inventaris/{id}/riwayat/{riwayatId}', [invController::class, 'hapusRiwayat']);
 
-});
-
-// KELAS
-Route::middleware('auth:api')->group(function () {
-    Route::get('rombel', [rombelController::class, 'index']);
     Route::post('rombel', [rombelController::class, 'rombelPost']);
-    Route::get('rombel/{id}', [rombelController::class, 'rombelEdit']);
     Route::delete('rombel/{id}', [rombelController::class, 'rombelHapus']);
-});
 
-// KATALOG
-Route::middleware('auth:api')->group(function () {
-    Route::get('katalog', [katalogController::class, 'index']);
     Route::post('katalog', [katalogController::class, 'katalogPost']);
-    Route::get('katalog/{id}', [katalogController::class, 'katalogEdit']);
     Route::delete('katalog/{id}', [katalogController::class, 'katalogHapus']);
-    Route::get('katalog/data/{id}', [katalogController::class, 'katalogData']);
     Route::delete('katalog/data/{id}', [katalogController::class, 'katalogDataHapus']);
-
     Route::post('inventaris/pilih/{id}/{pilihan}', [katalogController::class, 'pilihInv']);
 });
 
-// PEMINJAMAN
-Route::middleware('auth:api')->group(function () {
+// PEMINJAMAN — super admin, laboran, guru (siswa tidak memakai endpoint ini)
+Route::middleware(['auth:api', 'role:1,2,3'])->group(function () {
     Route::get('pinjamLab', [peminjamanController::class, 'index']);
     Route::post('pinjamLab', [peminjamanController::class, 'pinjamLabPost']);
     Route::get('pinjamLab/{id}', [peminjamanController::class, 'pinjamLabEdit']);
@@ -178,13 +180,17 @@ Route::middleware('auth:api')->group(function () {
     Route::post('lkpdalat', [peminjamanController::class, 'lkpdalat']);
 });
 
-// CLASSROOM
+// CLASSROOM — dibaca siswa di portal
 Route::middleware('auth:api')->group(function () {
+    Route::get('classroom/cek/{id}', [classroomController::class, 'classroomCek']);
+});
+
+// CLASSROOM — kelola: super admin, laboran, guru (kepemilikan dicek di controller)
+Route::middleware(['auth:api', 'role:1,2,3'])->group(function () {
     Route::get('classroom', [classroomController::class, 'index']);
     Route::post('classroom', [classroomController::class, 'classroomPost']);
     Route::get('classroom/{id}', [classroomController::class, 'classroomEdit']);
     Route::delete('classroom/{id}', [classroomController::class, 'classroomHapus']);
-    Route::get('classroom/cek/{id}', [classroomController::class, 'classroomCek']);
 
     Route::get('materi_ajar/{id}', [classroomController::class, 'materi']);
     Route::post('materi_ajar', [classroomController::class, 'materiPost']);

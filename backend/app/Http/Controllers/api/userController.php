@@ -15,11 +15,29 @@ use App\Imports\importSiswa;
 
 class userController extends Controller
 {
+    private const KOLOM_USER = [
+        'users.id', 'users.name', 'users.username', 'users.email',
+        'users.role_id', 'users.created_at', 'users.updated_at',
+    ];
+
+    /**
+     * Pastikan user yang di-update/hapus memang ber-role yang dikelola endpoint ini,
+     * supaya endpoint guru/siswa tidak bisa dipakai menimpa akun admin.
+     */
+    private function pastikanRoleTarget($id, array $roles): void
+    {
+        if (!$id) {
+            return;
+        }
+        $target = User::find($id);
+        abort_unless($target && in_array((int) $target->role_id, $roles, true), 404, 'User tidak ditemukan');
+    }
+
     public function super()
     {
         $data=DB::table('users')->leftJoin('roles','users.role_id','=','roles.id')
                 ->whereIn('users.role_id',[1,2])
-                ->select('users.*','roles.role')
+                ->select(self::KOLOM_USER)->addSelect('roles.role')
                 ->get();
         return response()->json($data);
     }
@@ -27,7 +45,7 @@ class userController extends Controller
     {
         $data=DB::table('users')->leftJoin('roles','users.role_id','=','roles.id')
                 ->where('users.role_id',3)
-                ->select('users.*','roles.role')
+                ->select(self::KOLOM_USER)->addSelect('roles.role')
                 ->get();
         return response()->json($data);
     }
@@ -37,7 +55,7 @@ class userController extends Controller
                 ->leftJoin('kelas_siswas as kelas','users.id','=','kelas.user_id')
                 ->leftJoin('kelas as rom','kelas.kelas_id','=','rom.id')
                 ->where('users.role_id',4)
-                ->select('users.*','roles.role','rom.kelas')
+                ->select(self::KOLOM_USER)->addSelect('roles.role','rom.kelas')
                 ->get();
         return response()->json($data);
     }
@@ -47,9 +65,10 @@ class userController extends Controller
             'name'=>'required',
             'username'=>'required',
             'email'=>'required',
-            'role_id'=>'required',
+            'role_id'=>'required|in:1,2',
             'password'=>'required',
         ]);
+        $this->pastikanRoleTarget($request->id, [1, 2]);
         $data=User::updateOrCreate(['id'=>$request->id],[
             'name'=>$request->name,
             'username'=>$request->username,
@@ -77,6 +96,7 @@ class userController extends Controller
             'rombel_id'=>'required',
             'password'=>'required',
         ]);
+        $this->pastikanRoleTarget($request->id, [4]);
         $data=User::updateOrCreate(['id'=>$request->id],[
             'name'=>$request->name,
             'username'=>$request->username,
@@ -113,6 +133,7 @@ class userController extends Controller
             'email'=>'required',
             'password'=>'required',
         ]);
+        $this->pastikanRoleTarget($request->id, [3]);
         $data=User::updateOrCreate(['id'=>$request->id],[
             'name'=>$request->name,
             'username'=>$request->username,
@@ -133,21 +154,25 @@ class userController extends Controller
     }
     public function superEdit($id)
     {
+        $this->pastikanRoleTarget($id, [1, 2]);
         $data=User::where('id', $id)->first();
         return response()->json($data);
     }
     public function guruEdit($id)
     {
+        $this->pastikanRoleTarget($id, [3]);
         $data=User::where('id', $id)->first();
         return response()->json($data);
     }
     public function siswaEdit($id)
     {
+        $this->pastikanRoleTarget($id, [4]);
         $data=User::where('id', $id)->first();
         return response()->json($data);
     }
     public function superHapus($id)
     {
+        $this->pastikanRoleTarget($id, [1, 2]);
         if($id){
             $hapus=User::find($id);
             $hapus->delete();
@@ -156,6 +181,7 @@ class userController extends Controller
     }
     public function guruHapus($id)
     {
+        $this->pastikanRoleTarget($id, [3]);
         if($id){
             $hapus=User::find($id);
             $hapus->delete();
@@ -164,6 +190,7 @@ class userController extends Controller
     }
     public function siswaHapus($id)
     {
+        $this->pastikanRoleTarget($id, [4]);
         if($id){
             $hapus=User::find($id);
             $hapus->delete();
@@ -256,33 +283,30 @@ class userController extends Controller
 
         $request->validate($rules);
         
-        if($request->id){
-            $user = User::find($request->id);
+        // Selalu profil milik user yang sedang login; `id` dari request diabaikan.
+        $user = Auth()->User();
 
-            // 1. Cek Password Lama Logic
-            if ($request->filled('password')) {
-                if (!Hash::check($request->old_password, $user->password)) {
-                    return response()->json([
-                        'message' => 'Password lama tidak sesuai',
-                        'errors' => ['old_password' => ['Password lama salah']]
-                    ], 422);
-                }
-                // Update password jika lolos
-                $user->password = bcrypt($request->password);
+        // 1. Cek Password Lama Logic
+        if ($request->filled('password')) {
+            if (!Hash::check($request->old_password, $user->password)) {
+                return response()->json([
+                    'message' => 'Password lama tidak sesuai',
+                    'errors' => ['old_password' => ['Password lama salah']]
+                ], 422);
             }
-
-            // 2. Update field lain (OPSIONAL / SECURE)
-            // Jika request mengirim name/email, kita update. 
-            // Namun Frontend siswa akan men-disable input ini.
-            if ($request->filled('name')) $user->name = $request->name;
-            if ($request->filled('username')) $user->username = $request->username;
-            if ($request->filled('email')) $user->email = $request->email;
-
-            $user->save();
-            return response()->json($user);
+            // Update password jika lolos
+            $user->password = bcrypt($request->password);
         }
-        
-        return response()->json(['message' => 'User ID not found'], 404);
+
+        // 2. Update field lain (OPSIONAL / SECURE)
+        // Jika request mengirim name/email, kita update. 
+        // Namun Frontend siswa akan men-disable input ini.
+        if ($request->filled('name')) $user->name = $request->name;
+        if ($request->filled('username')) $user->username = $request->username;
+        if ($request->filled('email')) $user->email = $request->email;
+
+        $user->save();
+        return response()->json($user);
     }
     public function importSiswa(Request $request)
     {
@@ -418,6 +442,7 @@ class userController extends Controller
     }
     public function userSiswaHapus($id)
     {
+        $this->pastikanRoleTarget($id, [4]);
         if($id){
             $hapus=User::find($id);
             $hapus->delete();

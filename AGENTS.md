@@ -95,14 +95,16 @@ cd siswa    && npm install && npm run serve   # http://localhost:8082
 
 `npm run serve` adalah `vue-cli-service serve`. Quasar di-load via `vue-cli-plugin-quasar` (`vue.config.js` `pluginOptions.quasar`), **bukan** Vite. `frontend` dan `siswa` punya `package.json` identik kecuali `siswa` menambahkan `vue-awesome-swiper` dan tidak punya `vue3-html2pdf`.
 
-### URL yang hardcode (perlu diubah saat deploy)
+### URL per lingkungan (env saat build)
 
-- `frontend/src/main.js:12` dan `siswa/src/main.js:12` → `axios.defaults.baseURL = 'http://127.0.0.1:8000/api/'`
-- `frontend/src/store/kontrol.js:5` dan `siswa/src/store/kontrol.js:5` → storage URL `'http://127.0.0.1:8000/storage/'`
-- `frontend/.env` → `VUE_APP_SISWA_URL=http://localhost:8082` (dipakai `LoginView.vue:57` untuk redirect SSO)
+URL dibaca dari `.env` tiap app saat build (`process.env.VUE_APP_*`), dengan fallback ke localhost untuk dev. Contoh: `frontend/.env.example`, `siswa/.env.example`.
+- `VUE_APP_API_URL` → `axios.defaults.baseURL` di `src/main.js` kedua app
+- `VUE_APP_STORAGE_URL` → `url` di `src/store/kontrol.js` kedua app
+- `VUE_APP_SISWA_URL` (frontend) → redirect SSO di `LoginView.vue`
+- `VUE_APP_LOGIN_URL` (siswa) → redirect logout di `siswa/src/App.vue`
 - `frontend/vue.config.js:7` & `siswa/vue.config.js:7` → HTML title hardcode `"e-ipa mtsn1 kota makassar"`. Tidak ada env override.
 
-Tidak ada abstraksi `process.env` di `main.js`/`kontrol.js` — perubahan deploy harus manual edit source.
+Di VPS nilai produksi ada di `~/mts/frontend/.env` dan `~/mts/siswa/.env` (tidak di-commit). Jangan edit source untuk mengganti URL.
 
 ### SSO Frontend → Siswa
 
@@ -130,9 +132,13 @@ Quirk: `LoginView.vue:1` mulai dengan backtick stray (`\`<template>`) — harmle
 - **Jangan** `git push --force` atau `git reset --hard` tanpa instruksi eksplisit. Pesan lengkap via skill `commit-conventions` + command `/commit`.
 - Commit jangan berisi `mts_db.sql`, dump DB, `.env`, atau `*.png` di root (sudah di-ignore, tapi cek `git status`).
 
+## Deploy (GitHub Actions)
+
+`.github/workflows/deploy.yml`: setiap push ke `main` menjalankan test backend (PHP 8.3, sqlite), lalu SSH ke VPS dan menjalankan `deploy/deploy.sh` di `~/mts`. Skrip hanya memproses bagian yang berubah: backend (`composer install --no-dev`, `migrate --force`, `optimize:clear` di container `mts_backend`), frontend/siswa (`docker compose up -d --build <service>`). Secret repo yang dibutuhkan: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, opsional `VPS_PORT`. VPS harus bersih dari perubahan lokal yang ter-track, karena update memakai `git merge --ff-only`.
+
 ## Hal yang sengaja tidak ada di repo
 
-- Tidak ada `.github/` (CI/CD). Tidak ada Husky/lefthook/pre-commit.
+- Tidak ada Husky/lefthook/pre-commit.
 - Tidak ada `opencode.json` repo-local.
 - Tidak ada service layer front-end (`api/` di `src/`).
 - Tidak ada Storybook, Vitest, atau Cypress.

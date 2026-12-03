@@ -158,7 +158,7 @@ export default {
           position: 'top',
           duration: 2000,
         });
-        window.location.href = 'https://mtsn1kotamks.com/login';
+        window.location.href = process.env.VUE_APP_LOGIN_URL || 'http://localhost:8081/login';
       });
     },
   },

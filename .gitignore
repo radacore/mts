@@ -36,3 +36,5 @@
 # macOS
 .DS_Store
 **/.DS_Store
+
+ssh_mts.md

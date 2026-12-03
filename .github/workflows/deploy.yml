@@ -29,7 +29,7 @@ jobs:
         run: composer install --no-interaction --prefer-dist --no-progress
 
       - name: Siapkan .env
-        run: cp .env.example .env && php artisan key:generate
+        run: cp .env.example .env && php artisan key:generate && php artisan passport:keys --force
 
       - name: Jalankan test
         run: vendor/bin/phpunit

@@ -1,11 +1,5 @@
 <template>
   <div>
-    <q-banner v-if="pakaiJadwalTerakhir" dense rounded class="bg-grey-2 text-grey-8 q-mb-sm">
-      <template v-slot:avatar>
-        <q-icon name="event_busy" color="green-7" />
-      </template>
-      Belum ada kegiatan lain mendatang. Berikut kegiatan terakhir yang sudah berjalan.
-    </q-banner>
      <q-table
       :title="pakaiJadwalTerakhir ? 'Kegiatan Lain Terakhir' : 'Peminjaman Kegiatan Lain'"
       :rows="rows"
@@ -28,6 +22,10 @@
         </q-td>
      </template>   
      </q-table>
+    <div v-if="pakaiJadwalTerakhir" class="text-center text-grey-7 text-body2 q-mt-sm">
+      <q-icon name="event_busy" color="green-7" size="18px" class="q-mr-xs" />
+      Belum ada kegiatan lain mendatang. Berikut kegiatan terakhir yang sudah berjalan.
+    </div>
   </div>
 </template>
 

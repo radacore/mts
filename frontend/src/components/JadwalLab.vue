@@ -1,11 +1,5 @@
 <template>
   <div>
-  <q-banner v-if="pakaiJadwalTerakhir" dense rounded class="bg-grey-2 text-grey-8 q-mb-sm">
-    <template v-slot:avatar>
-      <q-icon name="event_busy" color="green-7" />
-    </template>
-    Belum ada jadwal praktikum mendatang. Berikut jadwal terakhir yang sudah berjalan.
-  </q-banner>
   <q-table
     :title="pakaiJadwalTerakhir ? 'Jadwal Praktikum Terakhir' : 'Jadwal Penggunaan Lab untuk Kegiatan Praktikum'"
     :rows="tampilRows"
@@ -44,6 +38,10 @@
     </q-td>
   </template>
  </q-table>
+    <div v-if="pakaiJadwalTerakhir" class="text-center text-grey-7 text-body2 q-mt-sm">
+      <q-icon name="event_busy" color="green-7" size="18px" class="q-mr-xs" />
+      Belum ada jadwal praktikum mendatang. Berikut jadwal terakhir yang sudah berjalan.
+    </div>
   </div>
 </template>
 

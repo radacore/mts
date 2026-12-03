@@ -118,6 +118,14 @@
                           {{props.row.status}}
                       </q-chip>
                     </div>
+                    <div class="row justify-around q-mt-xs">
+                      <q-chip v-if="props.row.parent_id" color="teal-7" text-color="white" icon="subdirectory_arrow_right" dense size="sm">
+                        Susulan #{{ props.row.parent_id }}
+                      </q-chip>
+                      <q-chip v-if="Number(props.row.susulan_count || 0) > 0" color="teal-1" text-color="teal-10" icon="playlist_add" dense size="sm">
+                        {{ props.row.susulan_count }} susulan
+                      </q-chip>
+                    </div>
                     <div
                       v-if="props.row.status==='ditolak'"
                       class="text-caption text-negative q-mt-xs"
@@ -176,6 +184,9 @@
                   <q-td :props="props" v-if="user.user.role_id!=2">
                     <q-btn @click="edit(props.row.id)" round icon="far fa-edit" color="green-7" size="xs" flat/>
                     <q-btn @click="konfirmasi(props.row.id)" round icon="fas fa-trash-alt" color="red" size="xs" flat=""/>
+                    <q-btn v-if="user.user.role_id==3 && props.row.status=='disetujui'" @click="bukaDialogSusulan(props.row)" round icon="playlist_add" color="teal-7" size="xs" flat="">
+                      <q-tooltip>Tambah Kekurangan (pengajuan susulan)</q-tooltip>
+                    </q-btn>
                   </q-td>
                 </template>
                  </q-table>
@@ -301,6 +312,49 @@
                         <q-icon name="search" />
                       </template>
                     </q-input>
+                    <q-expansion-item icon="cloud_upload" label="Upload LKPD Baru" dense header-class="text-green-8" class="q-mt-sm bg-green-1 rounded-borders">
+                      <q-card flat bordered class="q-pa-sm q-mt-xs">
+                        <q-input v-model="uploadJudul" dense outlined label="Judul / Keterangan *" class="q-mb-sm" />
+                        <q-option-group
+                          v-model="uploadMode"
+                          :options="[
+                            { label: 'Upload File', value: 'file' },
+                            { label: 'Input Link', value: 'link' }
+                          ]"
+                          inline
+                          dense
+                          color="green-7"
+                          class="q-mb-sm"
+                        />
+                        <q-file
+                          v-if="uploadMode === 'file'"
+                          v-model="uploadFile"
+                          dense
+                          outlined
+                          label="Pilih File (PDF, DOCX, XLSX, PPTX)"
+                          accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx"
+                        >
+                          <template v-slot:prepend>
+                            <q-icon name="attach_file" />
+                          </template>
+                        </q-file>
+                        <div v-if="uploadMode === 'file' && uploadFile" class="text-caption text-grey q-mt-xs">
+                          {{ uploadFile.name }} ({{ formatBytesUpload(uploadFile.size) }})
+                        </div>
+                        <q-input
+                          v-if="uploadMode === 'link'"
+                          v-model="uploadLink"
+                          dense
+                          outlined
+                          label="Link Modul/LKPD *"
+                          placeholder="https://..."
+                          class="q-mt-xs"
+                        />
+                        <div class="row justify-end q-mt-sm">
+                          <q-btn label="Upload & Pilih Otomatis" icon="cloud_upload" color="green-7" dense unelevated no-caps :loading="uploadingModul" :disable="!canSubmitUpload" @click="uploadModulBaru" />
+                        </div>
+                      </q-card>
+                    </q-expansion-item>
                   </q-card-section>
                   <q-card-section class="q-pt-none" style="max-height: 420px; overflow-y: auto;">
                     <q-list dense separator>
@@ -358,6 +412,28 @@
                   <q-card-actions align="right">
                     <q-btn label="No" color="primary" @click="batal" dense />
                     <q-btn label="Yes" color="red" @click="hapus" dense />
+                  </q-card-actions>
+                </q-card>
+              </q-dialog>
+
+              <q-dialog v-model="dialogSusulan" persistent>
+                <q-card style="width: 460px; max-width: 90vw;">
+                  <q-card-section>
+                    <div class="text-subtitle1 text-teal-8">Tambah Kekurangan Alat</div>
+                    <div v-if="susulanInduk" class="q-mt-sm text-body2">
+                      Pengajuan susulan terhubung ke <b>#{{ susulanInduk.id }}</b>
+                      ({{ susulanInduk.katalog ? susulanInduk.katalog.topik : '' }} ·
+                      {{ susulanInduk.tgl }}).
+                    </div>
+                    <q-banner dense rounded class="bg-teal-1 text-teal-10 q-mt-md">
+                      Data, jadwal, dan modul disalin dari pengajuan induk. Setelah dibuat,
+                      atur jumlah alat yang kurang lewat tombol rincian, lalu menunggu
+                      persetujuan laboran seperti pengajuan biasa.
+                    </q-banner>
+                  </q-card-section>
+                  <q-card-actions align="right">
+                    <q-btn flat label="Batal" color="grey-7" @click="tutupDialogSusulan" />
+                    <q-btn label="Buat Pengajuan Susulan" color="teal-7" unelevated @click="kirimSusulan" :loading="savingSusulan" />
                   </q-card-actions>
                 </q-card>
               </q-dialog>
@@ -443,6 +519,14 @@ setup(){
         dialogAlasanPenolakan:ref(false),
         prosesRowId:ref(null),
         alasanPenolakanInput:ref(''),
+        uploadMode:ref('file'),
+        uploadJudul:ref(''),
+        uploadFile:ref(null),
+        uploadLink:ref(''),
+        uploadingModul:ref(false),
+        dialogSusulan:ref(false),
+        susulanInduk:ref(null),
+        savingSusulan:ref(false),
     }
 },
 data:()=>({
@@ -509,7 +593,13 @@ computed:{
         const uploader = (modul.uploader_name || '').toString().toLowerCase();
         return judul.includes(q) || file.includes(q) || uploader.includes(q);
       });
-    }
+    },
+    canSubmitUpload() {
+      const hasJudul = !!(this.uploadJudul && String(this.uploadJudul).trim());
+      if (!hasJudul) return false;
+      if (this.uploadMode === 'file') return !!this.uploadFile;
+      return !!(this.uploadLink && String(this.uploadLink).trim());
+    },
 },
 watch:{
 triger(){
@@ -619,6 +709,64 @@ methods:{
     hapusModulTerpilih(id){
       this.form.modul_lkpd_ids=(this.form.modul_lkpd_ids || []).filter((modulId)=>modulId !== id)
     },
+    resetUploadModul(){
+      this.uploadJudul=''
+      this.uploadFile=null
+      this.uploadLink=''
+      this.uploadMode='file'
+    },
+    formatBytesUpload(bytes, decimals = 2){
+      if (!bytes) return '0 Bytes'
+      const k = 1024
+      const dm = decimals < 0 ? 0 : decimals
+      const sizes = ['Bytes', 'KB', 'MB', 'GB']
+      const i = Math.floor(Math.log(bytes) / Math.log(k))
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i]
+    },
+    async uploadModulBaru(){
+      if (!this.uploadJudul || !String(this.uploadJudul).trim()) {
+        this.$toast.error('Judul LKPD wajib diisi')
+        return
+      }
+      if (this.uploadMode === 'file' && !this.uploadFile) {
+        this.$toast.error('Harap pilih file LKPD')
+        return
+      }
+      if (this.uploadMode === 'link' && !String(this.uploadLink || '').trim()) {
+        this.$toast.error('Harap isi link LKPD')
+        return
+      }
+      const formData = new FormData()
+      formData.append('judul', String(this.uploadJudul).trim())
+      if (this.uploadMode === 'file') {
+        formData.append('file', this.uploadFile)
+      } else {
+        formData.append('link', String(this.uploadLink).trim())
+      }
+      this.uploadingModul = true
+      try {
+        const response = await axios.post('modul/lkpd', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        })
+        const modul = response.data
+        if (modul && modul.id) {
+          if (!Array.isArray(this.modulLkpdOptions)) this.modulLkpdOptions = []
+          this.modulLkpdOptions.unshift(modul)
+          if (!this.isModulTerpilih(modul.id)) {
+            this.form.modul_lkpd_ids = [...(this.form.modul_lkpd_ids || []), modul.id]
+          }
+        } else {
+          await this.getModulLkpd()
+        }
+        this.$toast.success('LKPD berhasil diupload dan otomatis terpilih')
+        this.resetUploadModul()
+      } catch (error) {
+        const msg = error.response?.data?.message || 'Upload LKPD gagal'
+        this.$toast.error(msg)
+      } finally {
+        this.uploadingModul = false
+      }
+    },
     async simpan(){
         await axios.post("pinjamLab",this.form).then((response)=>{
             this.batal()
@@ -658,6 +806,30 @@ methods:{
             return response
         })
     },
+    bukaDialogSusulan(row){
+      this.susulanInduk = row
+      this.dialogSusulan = true
+    },
+    tutupDialogSusulan(){
+      this.dialogSusulan = false
+      this.susulanInduk = null
+    },
+    async kirimSusulan(){
+      if (!this.susulanInduk) return
+      this.savingSusulan = true
+      await axios.post('pinjamLab/susulan', { parent_id: this.susulanInduk.id }).then((response)=>{
+        const idBaru = response.data && response.data.id ? response.data.id : ''
+        this.tutupDialogSusulan()
+        this.statusFilter = 'diajukan'
+        this.getPinjam()
+        this.$toast.success(`Pengajuan susulan #${idBaru} dibuat, silakan atur jumlah alat lewat tombol rincian`)
+      }).catch((error)=>{
+        const msg = error.response?.data?.message || 'Gagal membuat pengajuan susulan'
+        this.$toast.error(msg)
+      }).finally(()=>{
+        this.savingSusulan = false
+      })
+    },
     bukaDialogPenolakan(id){
       this.prosesRowId = id
       this.alasanPenolakanInput = ''
@@ -691,13 +863,6 @@ methods:{
         this.$toast.error(msg)
       })
     },
-    startAutoRefresh(){
-      if (this.user.user.role_id === 3) {
-        this._refreshTimer = setInterval(() => {
-          this.getPinjam()
-        }, 15000)
-      }
-    }
 },
 created(){
 this.getPinjam()
@@ -705,12 +870,6 @@ this.getModulLkpd()
 this.getGuruClassrooms()
 this.$store.dispatch("kontrol/getKelas")
 this.$store.dispatch("kontrol/getKatalog").then(()=>this.resetKatalogOptions())
-this.startAutoRefresh()
 },
-beforeUnmount() {
-  if (this._refreshTimer) {
-    clearInterval(this._refreshTimer)
-  }
-}
 }
 </script>
